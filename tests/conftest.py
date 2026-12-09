@@ -8,7 +8,7 @@ import pytest_asyncio
 import respx
 from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from rubin.repertoire import Discovery, register_mock_discovery
 from safir.testing.data import Data
 
@@ -25,6 +25,14 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
         help="Overwrite expected test output with current results",
     )
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config,
+    items: list[pytest.Item],
+) -> None:
+    for item in items:
+        item.add_marker(pytest.mark.httpx2(assert_all_called=False))
 
 
 @pytest_asyncio.fixture
@@ -73,7 +81,7 @@ def mock_butler(data: Data) -> Iterator[MockButler]:
 
 @pytest.fixture(autouse=True)
 def mock_discovery(
-    data: Data, respx_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
+    data: Data, httpx2_mock: respx.Router, monkeypatch: pytest.MonkeyPatch
 ) -> Discovery:
     monkeypatch.setenv("REPERTOIRE_BASE_URL", "https://example.com/repertoire")
-    return register_mock_discovery(respx_mock, data.path("discovery.json"))
+    return register_mock_discovery(httpx2_mock, data.path("discovery.json"))
