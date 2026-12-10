@@ -13,6 +13,7 @@ from importlib.metadata import metadata, version
 
 import structlog
 from fastapi import FastAPI
+from safir.dependencies.http_client import http_client_dependency
 from safir.fastapi import ClientRequestError, client_request_error_handler
 from safir.logging import Profile, configure_logging, configure_uvicorn_logging
 from safir.middleware.ivoa import (
@@ -45,6 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     yield
 
     await event_manager.aclose()
+    await http_client_dependency.aclose()
 
 
 app = FastAPI(

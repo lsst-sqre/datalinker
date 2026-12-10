@@ -1,9 +1,10 @@
 """Handlers for the app's external root, ``/datalinker/``."""
 
+from email.utils import format_datetime
 from typing import Annotated, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import RedirectResponse
 from safir.dependencies.gafaelfawr import (
     auth_dependency,
@@ -27,6 +28,7 @@ from ..dependencies.datalink import (
 )
 from ..dependencies.tap import TAPMetadata, tap_metadata_dependency
 from ..events import LinksEvent
+from ..exceptions import QuotaExceededError
 from ..models import Band, DataLinkRow, Detail, Index
 from ..templates import templates
 
@@ -207,6 +209,18 @@ async def build_links_response(
     """
     dataset_ids = [r.id for r in results]
     links_service = context.factory.create_links_service()
+    token = context.token
+    try:
+        await links_service.check_quota(username, token, results)
+    except QuotaExceededError as e:
+        raise HTTPException(
+            detail=e.to_dict(),
+            status_code=429,
+            headers={
+                "Cache-Control": "no-cache, no-store",
+                "Retry-After": format_datetime(e.reset_at, usegmt=True),
+            },
+        ) from e
     cutout_sync_url = await links_service.get_cutout_sync_url(dataset_ids)
 
     # Publish a metrics event for each successful result.

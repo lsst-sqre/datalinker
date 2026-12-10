@@ -4,11 +4,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from safir.logging import LogLevel, Profile
 from safir.metrics import MetricsConfiguration, metrics_configuration_factory
-from safir.pydantic import HumanTimedelta
+from safir.pydantic import EnvRedisDsn, HumanTimedelta
 
 __all__ = ["Config", "config"]
 
@@ -62,6 +62,32 @@ class Config(BaseSettings):
         ),
     ] = "/api/datalink"
 
+    redis_password: Annotated[
+        SecretStr,
+        Field(
+            title="Redis password",
+            description="Password for Redis server for rate limiting",
+        ),
+    ]
+
+    redis_url: Annotated[
+        EnvRedisDsn,
+        Field(
+            title="Redis DSN",
+            description="DSN for the Redis server for rate limiting",
+        ),
+    ]
+
+    slack_webhook: SecretStr | None = Field(
+        None,
+        title="Slack webhook for alerts",
+        description=(
+            "If set, failures creating user labs or file servers and any"
+            " uncaught exceptions in the Nublado controller will be"
+            " reported to Slack via this webhook"
+        ),
+    )
+
     tap_metadata_url: Annotated[
         Path | None,
         Field(
@@ -81,16 +107,6 @@ class Config(BaseSettings):
             ),
         ),
     ] = None
-
-    slack_webhook: str | None = Field(
-        None,
-        title="Slack webhook for alerts",
-        description=(
-            "If set, failures creating user labs or file servers and any"
-            " uncaught exceptions in the Nublado controller will be"
-            " reported to Slack via this webhook"
-        ),
-    )
 
 
 config = Config()
