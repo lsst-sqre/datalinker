@@ -20,12 +20,16 @@ classifiers = [
 requires-python = ">=3.15"
 dependencies = [
     "fastapi>=0.100",
+    "humanize>=4.15",
     "jinja2>=3",
+    "limits>=5",
     "lsst-daf-butler[remote]>=29",
     "pydantic>=2.11",
     "pydantic-settings>=2",
     "python-multipart>=0.0.32",
     "pyyaml>=6",
+    "redis>=4.2",
+    "rubin-gafaelfawr>=17.1",
     "rubin-repertoire>=4",
     "safir[kafka]>=16",
     "structlog>=25",
@@ -71,6 +75,7 @@ lint = [
 nox = [
     "nox",
     "nox-uv",
+    "testcontainers[redis]",
 ]
 typing = [
     "mypy>=1.15",

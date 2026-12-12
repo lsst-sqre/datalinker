@@ -9,6 +9,7 @@ import respx
 from asgi_lifespan import LifespanManager
 from fastapi import FastAPI
 from httpx2 import ASGITransport, AsyncClient
+from rubin.gafaelfawr import MockGafaelfawr, register_mock_gafaelfawr
 from rubin.repertoire import Discovery, register_mock_discovery
 from safir.testing.data import Data
 
@@ -50,17 +51,20 @@ async def app(
 
 
 @pytest_asyncio.fixture
-async def client(app: FastAPI) -> AsyncGenerator[AsyncClient]:
+async def client(
+    app: FastAPI, mock_gafaelfawr: MockGafaelfawr
+) -> AsyncGenerator[AsyncClient]:
     """Return an ``httpx.AsyncClient`` configured to talk to the test app.
 
     Mock the Gafaelfawr delegated token header, needed by endpoints that use
     Butler.
     """
+    token = mock_gafaelfawr.create_token("some-user")
     async with AsyncClient(
         transport=ASGITransport(app=app),
         base_url="https://example.com/",
         headers={
-            "X-Auth-Request-Token": "sometoken",
+            "X-Auth-Request-Token": token,
             "X-Auth-Request-User": "some-user",
         },
     ) as client:
@@ -85,3 +89,10 @@ def mock_discovery(
 ) -> Discovery:
     monkeypatch.setenv("REPERTOIRE_BASE_URL", "https://example.com/repertoire")
     return register_mock_discovery(httpx2_mock, data.path("discovery.json"))
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def mock_gafaelfawr(
+    mock_discovery: Discovery, httpx2_mock: respx.Router
+) -> MockGafaelfawr:
+    return await register_mock_gafaelfawr(httpx2_mock)

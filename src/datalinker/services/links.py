@@ -4,14 +4,20 @@ from contextlib import suppress
 
 from lsst.daf.butler import Butler, LabeledButlerFactoryProtocol
 from rubin.repertoire import DiscoveryClient
+from safir.sentry import report_exception
+from safir.slack.webhook import SlackWebhookClient
 from structlog.stdlib import BoundLogger
 
 from ..exceptions import (
     ButlerUriNotSignedError,
     IdentifierMalformedError,
     IdentifierNotFoundError,
+    QuotaExceededError,
+    RateLimitError,
 )
 from ..models import DataLinkError, DataLinkRow
+from ..storage.gafaelfawr import GafaelfawrStorage
+from ..storage.rate import RateLimitStorage
 
 __all__ = ["LinksService"]
 
@@ -26,20 +32,33 @@ class LinksService:
     ----------
     butler_factory
         Factory to create Butler clients.
+    rate_limit_storage
+        Storage for rate limit information.
+    gafaelfawr_storage
+        Gafaelfawr client to retrieve quota information.
     discovery_client
         Service discovery client.
+    slack_client
+        Client to send errors to Slack.
     logger
         Logger to use.
     """
 
     def __init__(
         self,
+        *,
         butler_factory: LabeledButlerFactoryProtocol,
+        rate_limit_storage: RateLimitStorage,
+        gafaelfawr_storage: GafaelfawrStorage,
         discovery_client: DiscoveryClient,
+        slack_client: SlackWebhookClient | None,
         logger: BoundLogger,
     ) -> None:
         self._butler_factory = butler_factory
+        self._rate = rate_limit_storage
+        self._gafaelfawr = gafaelfawr_storage
         self._discovery = discovery_client
+        self._slack = slack_client
         self._logger = logger
 
     def build_datalink(self, ids: list[str]) -> list[DataLinkRow]:
@@ -74,6 +93,48 @@ class LinksService:
                 error = DataLinkRow.from_error(id, DataLinkError.NOT_FOUND, e)
                 results.append(error)
         return results
+
+    async def check_quota(
+        self, username: str, token: str, results: list[DataLinkRow]
+    ) -> None:
+        """Check that the request is permitted by the user's quota.
+
+        Parameters
+        ----------
+        username
+            User making the request.
+        token
+            Delegated token for that user associated with the request.
+        results
+            DataLink results from Butler.
+
+        Raises
+        ------
+        QuotaExceededError
+            Raised if this request exceeded the user's quota.
+        """
+        # In the odd case where updating the daily quota returns false
+        # (indicating the user is over quota) but then retrieving the quota
+        # returns None, indicating the user has no quota, just assume the user
+        # is allowed and continue.
+        download_quota = await self._gafaelfawr.get_user_quota(token)
+        if not download_quota or not download_quota.datalink:
+            return
+        quota = download_quota.datalink
+        try:
+            for result in results:
+                size = result.image_size
+                if not size:
+                    continue
+                if not await self._rate.update_daily(username, quota, size):
+                    status = await self._rate.get_daily(username, quota)
+                    if status:
+                        raise QuotaExceededError.from_rate_limit_status(status)
+        except RateLimitError as e:
+            await report_exception(e, slack_client=self._slack)
+            msg = "Cannot update user's rate limit"
+            self._logger.exception(msg)
+            return
 
     async def get_cutout_sync_url(self, ids: list[str]) -> str | None:
         """Get sync URL to SODA service for cutouts, if one exists.

@@ -1,6 +1,7 @@
 """Models for datalinker."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Self
 
@@ -13,6 +14,7 @@ __all__ = [
     "DataLinkRow",
     "Detail",
     "Index",
+    "RateLimitStatus",
 ]
 
 
@@ -89,6 +91,23 @@ class Detail(StrEnum):
     minimal = "minimal"
     principal = "principal"
     full = "full"
+
+
+@dataclass
+class RateLimitStatus:
+    """Current status of a user's quota."""
+
+    username: str
+    """Username of user."""
+
+    quota: int
+    """Total quota."""
+
+    remaining: int
+    """Amount of quota remaining."""
+
+    reset_at: datetime
+    """When the user's quota resets."""
 
 
 class Index(BaseModel):
