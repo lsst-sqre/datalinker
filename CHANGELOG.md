@@ -6,6 +6,13 @@ Find changes for the upcoming release in the project's [changelog.d directory](h
 
 <!-- scriv-insert-here -->
 
+<a id='changelog-4.6.0'></a>
+## 4.6.0 (2026-12-11)
+
+### New features
+
+- Enforce the DataLink download quota from Gafaelfawr if present, rejecting requests if the total size of the images pointed to by signed URLs in the DataLink {links} response exceed the user's daily quota.
+
 <a id='changelog-4.5.0'></a>
 ## 4.5.0 (2026-10-16)
 
