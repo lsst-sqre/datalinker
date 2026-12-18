@@ -189,3 +189,6 @@ required-environments = [
     "sys_platform == 'manylinux' and platform_machine == 'x86_64'",
     "sys_platform == 'manylinux' and platform_machine == 'aarch64'",
 ]
+
+[tool.uv.sources]
+safir = { git = "https://github.com/lsst-sqre/safir", branch = "tickets/DM-57358" }
